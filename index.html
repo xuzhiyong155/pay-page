@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安全支付</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+  min-height: 100vh; display: flex; justify-content: center; align-items: center;
+  padding: 20px; color: #1f2937;
+}
+.card {
+  background: #fff; border-radius: 20px; padding: 28px 24px;
+  box-shadow: 0 8px 32px rgba(5,150,105,.12); max-width: 400px; width: 100%;
+  text-align: center;
+}
+h1 { font-size: 20px; margin-bottom: 4px; }
+.price { font-size: 42px; font-weight: 800; color: #059669; margin: 8px 0; }
+.price span { font-size: 20px; }
+.pay-icons { display: flex; gap: 12px; justify-content: center; margin: 12px 0; }
+.pay-icons span { padding: 6px 16px; border-radius: 6px; font-size: 14px; font-weight: 600; }
+.wx { background: #e8f5e9; color: #1b5e20; }
+.ali { background: #e3f2fd; color: #0d47a1; }
+.qr-box {
+  margin: 12px auto; padding: 16px; border: 2px dashed #d1d5db;
+  border-radius: 12px; max-width: 200px;
+}
+.qr-box img { width: 100%; }
+.qr-tip { font-size: 13px; color: #9ca3af; margin: 6px 0 12px; }
+.input-group { margin: 12px 0; }
+.input-group input {
+  width: 100%; padding: 12px 14px; border: 2px solid #e5e7eb;
+  border-radius: 10px; font-size: 15px; text-align: center;
+  font-family: monospace; outline: none;
+}
+.input-group input:focus { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,.15); }
+.btn {
+  width: 100%; padding: 14px; border: none; border-radius: 12px;
+  font-size: 17px; font-weight: 700; cursor: pointer; transition: all .2s;
+}
+.btn-primary { background: linear-gradient(135deg, #059669, #0d9488); color: #fff; }
+.btn-primary:hover { transform: translateY(-1px); }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+.btn-outline {
+  background: #f3f4f6; color: #374151; margin-top: 8px;
+}
+#msg {
+  margin: 12px 0; padding: 12px; border-radius: 10px; font-size: 14px; display: none;
+}
+#msg.err { display: block; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+#msg.ok { display: block; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+#result {
+  display: none; margin-top: 16px; padding: 16px;
+  background: #ecfdf5; border: 2px solid #34d399; border-radius: 12px;
+}
+#result.show { display: block; }
+#result h2 { color: #047857; font-size: 18px; margin-bottom: 8px; }
+#result .body {
+  font-size: 13px; color: #065f46; line-height: 1.8;
+  white-space: pre-wrap; text-align: left;
+}
+#reset { margin-top: 12px; font-size: 14px; color: #6b7280; cursor: pointer; display: none; }
+.hidden { display: none; }
+#pay-section { display: block; }
+#pay-section.done { display: none; }
+.steps { text-align: left; margin: 12px 0; font-size: 14px; color: #4b5563; line-height: 1.8; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>💳 AI 智能减肥方案</h1>
+  <div class="price"><span>¥</span>29.9</div>
+  <div class="pay-icons">
+    <span class="wx">💚 微信</span>
+    <span class="ali">💙 支付宝</span>
+  </div>
+
+  <!-- 支付区 -->
+  <div id="pay-section">
+    <div class="qr-box">
+      <div style="font-size:40px;padding:20px 0">📱</div>
+      <div style="font-size:12px;color:#6b7280">扫码支付</div>
+    </div>
+    <div class="steps">
+      <strong>支付步骤：</strong><br>
+      ① 打开微信/支付宝扫上方二维码<br>
+      ② 完成支付后，复制账单中的订单号<br>
+      ③ 粘贴到下面输入框，点击验证
+    </div>
+    <button class="btn btn-primary" onclick="createOrder()">💳 我已支付，验证</button>
+  </div>
+
+  <!-- 订单验证区 -->
+  <div id="verify-section" class="hidden">
+    <p style="font-size:14px;color:#6b7280;margin-bottom:8px">👇 粘贴你支付后收到的订单号</p>
+    <div class="input-group">
+      <input type="text" id="order-input" placeholder="粘贴商家订单号 / 交易单号" autocomplete="off">
+    </div>
+    <button class="btn btn-primary" onclick="verifyOrder()">🔑 验证并查看方案</button>
+    <div id="msg"></div>
+  </div>
+
+  <!-- 结果区 -->
+  <div id="result">
+    <h2>🎉 验证成功！</h2>
+    <div class="body" id="plan-content"></div>
+  </div>
+
+  <div id="reset" onclick="resetAll()">← 重新购买</div>
+</div>
+
+<script>
+let orderNo = '';
+const API = '';
+
+async function createOrder() {
+  const r = await fetch(API + '/api/create-order', { method: 'POST' });
+  const d = await r.json();
+  orderNo = d.out_trade_no;
+
+  document.getElementById('pay-section').classList.add('done');
+  document.getElementById('verify-section').classList.remove('hidden');
+  document.getElementById('order-input').focus();
+}
+
+async function verifyOrder() {
+  const input = document.getElementById('order-input').value.trim();
+  if (!input) { showMsg('err', '请输入订单号'); return; }
+
+  const r = await fetch(API + '/api/check-payment?out_trade_no=' + encodeURIComponent(input));
+  const d = await r.json();
+
+  if (d.paid) {
+    showMsg('ok', '✅ 验证成功！');
+    document.getElementById('result').classList.add('show');
+    document.getElementById('plan-content').textContent = generatePlan();
+    document.getElementById('reset').style.display = 'block';
+    document.getElementById('verify-section').classList.add('hidden');
+  } else {
+    showMsg('err', '未检测到该订单的支付记录，请确认订单号是否正确');
+  }
+}
+
+function showMsg(type, text) {
+  const el = document.getElementById('msg');
+  el.className = type;
+  el.textContent = text;
+}
+
+function generatePlan() {
+  return '══════════ 你的减肥方案 ══════════\n\n' +
+    '【个人数据】\n' +
+    '  BMI: 27.8 | 基础代谢: ~1700 kcal\n' +
+    '  周期: 90天 | 目标: 减重 15kg\n\n' +
+    '【饮食方案】\n' +
+    '  早餐: 全麦面包 + 鸡蛋 + 牛奶\n' +
+    '  午餐: 杂粮饭 + 瘦肉 + 蔬菜\n' +
+    '  晚餐: 红薯 + 鱼/豆腐 + 沙拉\n' +
+    '  每日摄入: 1400-1500 kcal\n\n' +
+    '【运动方案】\n' +
+    '  每周 4-5 次，每次 30-45 分钟\n' +
+    '  快走 / 慢跑 / 游泳\n\n' +
+    '══════════════════════════════\n' +
+    '  坚持就是胜利！💪';
+}
+
+function resetAll() {
+  orderNo = '';
+  document.getElementById('pay-section').classList.remove('done');
+  document.getElementById('verify-section').classList.add('hidden');
+  document.getElementById('result').classList.remove('show');
+  document.getElementById('msg').className = '';
+  document.getElementById('msg').style.display = 'none';
+  document.getElementById('reset').style.display = 'none';
+  document.getElementById('order-input').value = '';
+}
+</script>
+</body>
+</html>
